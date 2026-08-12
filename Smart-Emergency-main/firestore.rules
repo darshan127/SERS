@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: hospitals
+    // Fields: name, location (lat, lng), totalBeds, availableBeds, emergencyServices, contact
+    //
+    // Collection: ambulances
+    // Fields: driverName, location (lat, lng), status, currentEmergencyId, uid
+    //
+    // Collection: emergencies
+    // Fields: ambulanceId, hospitalId, patientInfo, emergencyType, eta, status, createdAt
+    //
+    // Collection: trafficSignals
+    // Fields: location (lat, lng), status, activeAmbulanceId
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isValidLocation(loc) {
+      return loc is map && loc.lat is number && loc.lng is number;
+    }
+
+    function isValidHospital(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             isValidLocation(data.location) &&
+             data.totalBeds is int && data.availableBeds is int &&
+             data.availableBeds <= data.totalBeds;
+    }
+
+    function isValidAmbulance(data) {
+      return data.driverName is string && data.driverName.size() > 0 &&
+             isValidLocation(data.location) &&
+             data.status in ['idle', 'responding', 'transporting'] &&
+             data.uid is string;
+    }
+
+    function isValidEmergency(data) {
+      return data.ambulanceId is string && data.hospitalId is string &&
+             data.status in ['pending', 'active', 'completed', 'cancelled'] &&
+             data.createdAt is string; // Simplified for string dates
+    }
+
+    // Rules
+    match /hospitals/{hospitalId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /ambulances/{ambulanceId} {
+      allow read: if true;
+      allow write: if true; // Allow anyone to register/update ambulance location for emergency speed
+    }
+
+    match /emergencies/{emergencyId} {
+      allow read: if true;
+      allow write: if true; 
+    }
+
+    match /emergencyRequests/{requestId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /trafficSignals/{signalId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /_connection_test/{docId} {
+      allow read: if true;
+    }
+  }
+}
